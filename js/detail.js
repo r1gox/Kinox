@@ -147,7 +147,7 @@ async function resolveWorkerHit(title, type, preferAnime, opts) {
     try {
       var urlsTry = [base + '/?q=' + encodeURIComponent(queries[qi])];
       if (!isTv) {
-        urlsTry.push(base + '/9/buscar?q=' + encodeURIComponent(queries[qi]));
+        urlsTry.push(base + '/11/buscar?q=' + encodeURIComponent(queries[qi])); //9
         urlsTry.push(base + '/3/buscar?q=' + encodeURIComponent(queries[qi]));
       } else {
         urlsTry.push(base + '/4/buscar?q=' + encodeURIComponent(queries[qi]));
