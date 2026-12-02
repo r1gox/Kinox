@@ -1,7 +1,7 @@
 /**
  * Kinox — reproductor
  * Series: interfaz tipo MovieZone (player + episodios, selector unificado de reproductores)
- * Películas: layout simple mejorado
+ * Películas: layout simple mejorados
  */
 (function () {
   "use strict";
