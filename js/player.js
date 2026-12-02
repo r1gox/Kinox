@@ -1,7 +1,7 @@
 /**
  * Kinox — reproductor
  * Series: interfaz tipo MovieZone (player + episodios, selector unificado de reproductores)
- * Películas: layout simple mejorados
+ * Películas: layout simple mejorado
  */
 (function () {
   "use strict";
@@ -23,15 +23,10 @@
   }
 
 
-  function isIframePlayer(p) {
-    if (!p || !p.url || !/^https?:\/\//i.test(String(p.url))) return false;
-    // Un embed externo es válido aunque el proveedor también publique su endpoint interno.
-    if (isProviderEmbed(p)) return true;
-    // Excluir fuentes HLS/MP4 directas y sus endpoints separados.
-    if (p.stream_url || p.hls_resolve || p.noAds || p.__directHls) return false;
-    var url = String(p.url).toLowerCase();
-    if (/\.(m3u8|mp4|m4v|mpd|ts)(?:[?#]|$)/i.test(url) || /master\.txt|\/proxy\?/i.test(url)) return false;
-    return true;
+  function isSupportedPlayer(p) {
+    if (!p) return false;
+    var candidates = [p.url, p.link, p.embed, p.stream_url, p.play_url, p.url_direct, p.hls_resolve];
+    return candidates.some(function (u) { return typeof u === "string" && /^https?:\/\//i.test(u.trim()); });
   }
 
   function serverLabel(p) {
@@ -1307,7 +1302,7 @@
         source_id: sourceId,
         url_vid: urlVid
       });
-      var players = (data.reproductores || []).filter(isIframePlayer);
+      var players = (data.reproductores || []).filter(isSupportedPlayer);
       if (!players.length) {
         box.innerHTML =
           '<div class="player-empty"><span class="kx-empty-ico">!</span><span class="kx-load-text">No hay reproductores disponibles.</span></div>';
@@ -1757,20 +1752,108 @@
           '" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="no-referrer"></iframe>';
       }
 
+      function playerError(message) {
+        box.innerHTML = '<div class="player-empty"><span class="kx-empty-ico">!</span><span class="kx-load-text">' +
+          esc(message || "Este reproductor no pudo abrirse. Selecciona otro servidor.") +
+          '</span></div>';
+      }
+
       function play(p, btn) {
-        $all(".kx-chip-proxy").forEach(function (x) {
-          x.classList.remove("active");
-        });
+        $all(".kx-chip-proxy").forEach(function (x) { x.classList.remove("active"); });
         if (btn) btn.classList.add("active");
         savePref(p, "iframe");
-        if (!p || !p.url || !/^https?:\/\//i.test(String(p.url))) {
-          box.innerHTML =
-            '<div class="player-empty"><span class="kx-empty-ico">!</span><span class="kx-load-text">Este reproductor no tiene un enlace válido.</span></div>';
+        if (!isSupportedPlayer(p)) {
+          playerError("Este reproductor no tiene un enlace válido. Selecciona otro servidor.");
           return;
         }
-        box.innerHTML =
-          '<div class="player-loading"><span class="kx-spin"></span><span class="kx-load-text">Abriendo reproductor…</span></div>';
-        renderIframe(p.url);
+
+        var endpoint = String(p.url || p.link || p.embed || "").trim();
+        var type = String(p.tipo || p.type || "").toLowerCase();
+        var provider = String(p.provider || p.servidor || p.server || p.name || "").toLowerCase();
+        var isPlexx = /plexx\.sanzdavis4\.workers\.dev/i.test(endpoint) || /plexx/i.test(provider);
+        var mediaUrl = p.url_direct || p.play_url || p.stream_url || p.hls_resolve || p.hls || p.direct || "";
+        var mediaType = type;
+        if (!mediaType) {
+          var probe = String(mediaUrl || endpoint).toLowerCase();
+          mediaType = /\.m3u8(?:[?#]|$)/i.test(probe) ? "hls" : /\.mp4(?:[?#]|$)/i.test(probe) ? "mp4" : "iframe";
+        }
+
+        box.innerHTML = '<div class="player-loading"><span class="kx-spin"></span><span class="kx-load-text">Abriendo reproductor…</span></div>';
+
+        // Plexx debe recibir primero su endpoint con token, sin sustituirlo por
+        // la URL secundaria que el Worker también pueda incluir.
+
+        if (isPlexx && endpoint) {
+          var plexxPlayUrl = String(p.play_url || "").trim();
+          if (/^https?:\/\//i.test(plexxPlayUrl)) {
+    // Probar play_url directo (sin referer); si falla, volver al iframe con token
+            renderMedia(plexxPlayUrl, /\.m3u8(?:[?#]|$)/i.test(plexxPlayUrl) ? "hls" : "mp4", {
+              noReferrer: true,
+              onFail: function () { renderIframe(endpoint); }
+            });
+          } else {
+            renderIframe(endpoint);
+          }
+          return;
+        }
+
+        if (/^(iframe|embed|player)$/i.test(mediaType) || (!/^(mp4|hls|m3u8|mpegurl)$/i.test(mediaType) && !mediaUrl)) {
+          if (endpoint) renderIframe(endpoint);
+          else if (mediaUrl) renderMedia(mediaUrl, /m3u8/i.test(mediaUrl) ? "hls" : "mp4");
+          else playerError("Este reproductor no tiene una URL válida. Selecciona otro servidor.");
+          return;
+        }
+
+        if (/^(hls|m3u8|mpegurl|application\/vnd\.apple\.mpegurl|application\/x-mpegurl)$/i.test(mediaType) || /\.m3u8(?:[?#]|$)/i.test(mediaUrl)) {
+          renderMedia(mediaUrl || endpoint, "hls");
+          return;
+        }
+        if (/^(mp4|video|video\/mp4)$/i.test(mediaType) || /\.mp4(?:[?#]|$)/i.test(mediaUrl)) {
+          renderMedia(mediaUrl || endpoint, "mp4");
+          return;
+        }
+        if (endpoint) renderIframe(endpoint);
+        else renderMedia(mediaUrl, "mp4");
+      }
+
+      function renderMedia(url, mode, opts) {
+        opts = opts || {};
+        if (!url || !/^https?:\/\//i.test(String(url))) {
+          playerError("No se encontró una URL de video válida. Selecciona otro servidor.");
+          return;
+        }
+        box.innerHTML = '<video class="kx-video-player" controls playsinline autoplay style="width:100%;height:100%;background:#000;object-fit:contain"></video>';
+        var video = box.querySelector("video");
+        if (opts.noReferrer) video.setAttribute("referrerpolicy", "no-referrer");
+        video.addEventListener("error", function () {
+          if (video._hls && typeof video._hls.destroy === "function") video._hls.destroy();
+          if (typeof opts.onFail === "function") { opts.onFail(); return; }
+          playerError("No se pudo reproducir esta fuente. Prueba otro servidor.");
+        }, { once: true });
+  // ... el resto de la función queda igual
+        
+        if (mode === "hls") {
+          if (video.canPlayType("application/vnd.apple.mpegurl")) {
+            video.src = url;
+          } else if (window.Hls && window.Hls.isSupported()) {
+            var hls = new window.Hls();
+            video._hls = hls;
+            hls.loadSource(url);
+            hls.attachMedia(video);
+            hls.on(window.Hls.Events.ERROR, function (_event, data) {
+              if (data && data.fatal) {
+                hls.destroy();
+                playerError("Falló la reproducción HLS. Selecciona otro servidor.");
+              }
+            });
+          } else {
+            playerError("Este navegador no soporta HLS en esta fuente. Selecciona otro servidor.");
+            return;
+          }
+        } else {
+          video.src = url;
+        }
+        video.play().catch(function () {});
       }
 
       function onServerPick(i, btn) {
