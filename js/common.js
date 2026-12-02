@@ -38,9 +38,21 @@ function appLink(path){
     const p=new URLSearchParams(clean.split('?')[1]||'');
     return pageHref('trailer.html',{type:p.get('type'),id:p.get('id')});
   }
+  //if(clean.startsWith('reproductor')){
+  //  const p=new URLSearchParams(clean.split('?')[1]||'');
+  //  return pageHref('reproductor.html',{type:p.get('type'),id:p.get('id'),season:p.get('season'),episode:p.get('episode'),slug:p.get('slug')});
+ // }
   if(clean.startsWith('reproductor')){
     const p=new URLSearchParams(clean.split('?')[1]||'');
-    return pageHref('reproductor.html',{type:p.get('type'),id:p.get('id'),season:p.get('season'),episode:p.get('episode'),slug:p.get('slug')});
+    return pageHref('reproductor.html',{
+      type:p.get('type'),
+      id:p.get('id'),
+      season:p.get('season'),
+      episode:p.get('episode'),
+      slug:p.get('slug'),
+      source_id:p.get('source_id')||p.get('source')||undefined,
+      url_vid:p.get('url_vid')||undefined
+    });
   }
   return LOCAL?path:('/'+clean);
 }
