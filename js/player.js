@@ -1384,11 +1384,7 @@
             ".kx-dd-btn .kx-dd-icon{font-size:.92rem}" +
             ".kx-dd-btn .kx-dd-value{max-width:120px;font-size:.75rem}" +
             ".kx-dd-menu{min-width:190px;max-height:230px}}";
-        document.head.appendChild(style);        
-        var noSelectors = document.createElement("style");
-        noSelectors.textContent =
-          ".kx-player-hud,.kx-dd,#kxLangDd,#kxSrvDd{display:none!important;visibility:hidden!important}";
-        document.head.appendChild(noSelectors);
+        document.head.appendChild(style);
 
         var hud = wrap.querySelector(".kx-player-hud");
         if (!hud) {
@@ -1625,7 +1621,6 @@
 
         if (options.length > 0) applyLang(preferred);
         else applyLang("all");
-                hud.style.display = "none";
       })();
 
       /* Episodios sidebar + mobile */
@@ -1787,18 +1782,8 @@
 
         // Plexx debe recibir primero su endpoint con token, sin sustituirlo por
         // la URL secundaria que el Worker también pueda incluir.
-
         if (isPlexx && endpoint) {
-          var plexxPlayUrl = String(p.play_url || "").trim();
-          if (/^https?:\/\//i.test(plexxPlayUrl)) {
-    // Probar play_url directo (sin referer); si falla, volver al iframe con token
-            renderMedia(plexxPlayUrl, /\.m3u8(?:[?#]|$)/i.test(plexxPlayUrl) ? "hls" : "mp4", {
-              noReferrer: true,
-              onFail: function () { renderIframe(endpoint); }
-            });
-          } else {
-            renderIframe(endpoint);
-          }
+          renderIframe(endpoint);
           return;
         }
 
@@ -1821,22 +1806,17 @@
         else renderMedia(mediaUrl, "mp4");
       }
 
-      function renderMedia(url, mode, opts) {
-        opts = opts || {};
+      function renderMedia(url, mode) {
         if (!url || !/^https?:\/\//i.test(String(url))) {
           playerError("No se encontró una URL de video válida. Selecciona otro servidor.");
           return;
         }
         box.innerHTML = '<video class="kx-video-player" controls playsinline autoplay style="width:100%;height:100%;background:#000;object-fit:contain"></video>';
         var video = box.querySelector("video");
-        if (opts.noReferrer) video.setAttribute("referrerpolicy", "no-referrer");
         video.addEventListener("error", function () {
           if (video._hls && typeof video._hls.destroy === "function") video._hls.destroy();
-          if (typeof opts.onFail === "function") { opts.onFail(); return; }
           playerError("No se pudo reproducir esta fuente. Prueba otro servidor.");
         }, { once: true });
-  // ... el resto de la función queda igual
-        
         if (mode === "hls") {
           if (video.canPlayType("application/vnd.apple.mpegurl")) {
             video.src = url;
@@ -1960,15 +1940,9 @@
         return null;
       }
       // Solo si aún no hay auto (UPN anime se respeta)
-            
       if (!auto) {
-       var withPlay = players.filter(function (x) {
-         return /^https?:\/\//i.test(String(x.play_url || "").trim()); 
-       });
-        auto = firstOfLang(withPlay, preferredLangForAuto) || withPlay[0] ||
-          firstOfLang(players, preferredLangForAuto) || players[0];
+        auto = firstOfLang(players, preferredLangForAuto) || players[0];
       }
-      
       var autoIdx = players.indexOf(auto);
       var autoBtn = $('.kx-chip-proxy[data-i="' + autoIdx + '"]');
       if (autoBtn) {
