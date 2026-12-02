@@ -25,7 +25,7 @@ function mzListFromWorker(data) {
       provider: p.provider || p.servidor || p.server || null,
       servidor: p.servidor || p.server || p.provider || null,
       url: p.url || p.link || p.embed || p.src || null,
-      stream_url: p.stream_url || p.hls || p.direct || null,
+      stream_url: p.stream_url || p.play_url || p.hls || p.direct || p.url_direct || null,
       hls_resolve: p.hls_resolve || null,
       language: p.language || p.lang || p.idioma || '',
       idioma: p.idioma || p.language || p.lang || '',
