@@ -79,19 +79,44 @@ function mzBuildPath(opts) {
   return '/' + sid + '/pelicula/' + encodeURIComponent(slug);
 }
 
+
 async function mzPlayers(opts) {
   var slug = opts.slug;
   if (!slug) throw new Error('No se pudo determinar el título para buscar reproductores.');
-  var path = mzBuildPath(opts);
-  var r = await fetch(MZ_WORKER + path, { headers: { Accept: 'application/json' } });
-  if (!r.ok) throw new Error('Worker: HTTP ' + r.status);
-  var data = await r.json();
-  if (data && data.success === false) {
-    throw new Error(data.error || data.message || 'No se encontraron reproductores.');
+  var sid = String(opts.source_id || opts.sourceId || MZ_SOURCE || '11');
+  var pathsTry = [];
+
+  if (sid === '11' || sid === 'cuevana' || sid === 'mubiplex') {
+    pathsTry.push('/11/pelicula/' + encodeURIComponent(slug));
+    pathsTry.push('/11/pelicula/b/' + encodeURIComponent(slug));
+  } else {
+    pathsTry.push(mzBuildPath(opts));
   }
-  var players = mzListFromWorker(data);
-  if (!players.length) throw new Error('No hay reproductores para este título.');
-  return { success: true, reproductores: players, path: path };
+
+  var lastErr = null;
+  for (var i = 0; i < pathsTry.length; i++) {
+    var path = pathsTry[i];
+    try {
+      var r = await fetch(MZ_WORKER + path, { headers: { Accept: 'application/json' } });
+      if (!r.ok) {
+        lastErr = new Error('Worker: HTTP ' + r.status + ' ' + path);
+        continue;
+      }
+      var data = await r.json();
+      if (data && data.success === false) {
+        lastErr = new Error(data.error || data.message || ('Sin datos ' + path));
+        continue;
+      }
+      var players = mzListFromWorker(data);
+      if (players.length) {
+        return { success: true, reproductores: players, path: path };
+      }
+      lastErr = new Error('Sin reproductores en ' + path);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('No hay reproductores para este título.');
 }
 
 /** Detalle worker (temporadas separadas en animeav1) */
