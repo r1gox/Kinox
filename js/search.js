@@ -9,8 +9,8 @@
     }
     $('#view').innerHTML = '<section class="page"><h1>Buscando…</h1><div class="load">' + esc(q) + '</div></section>';
     const base = (typeof MZ_SEARCH !== 'undefined' && MZ_SEARCH) || (typeof MZ_WORKER !== 'undefined' && MZ_WORKER) || 'https://moviezone.tvjz.workers.dev';
-//    const r = await fetch(base + '/?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
-    const r = await fetch(base + '/11/?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+    const r = await fetch(base + '/?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+//    const r = await fetch(base + '/11/?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
     if (!r.ok) throw new Error('Worker HTTP ' + r.status);
     const data = await r.json();
     let items = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
