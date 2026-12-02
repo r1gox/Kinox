@@ -18,21 +18,40 @@ function mzListFromWorker(data) {
   return list.map(function (p, i) {
     if (!p) return null;
     if (typeof p === 'string') {
-      return { name: 'Servidor ' + (i + 1), url: p, stream_url: null, hls_resolve: null, language: '', idioma: '' };
+      return {
+        name: 'Servidor ' + (i + 1), server: 'Servidor ' + (i + 1),
+        url: p, link: p, stream_url: null, hls_resolve: null,
+        language: '', idioma: '', lang: '', lang_code: '', tipo: ''
+      };
     }
-    return {
-      name: p.name || p.servidor || p.server || p.provider || ('Servidor ' + (i + 1)),
+    // Mantener los campos del proveedor: algunos Workers (como Plexx) necesitan
+    // su endpoint/token original y otros entregan una URL de media separada.
+    var url = p.url || p.link || p.embed || p.src || p.url_direct || null;
+    var stream = p.stream_url || p.play_url || p.url_direct || p.hls || p.direct || null;
+    var name = p.name || p.servidor || p.server || p.provider || ('Servidor ' + (i + 1));
+    var language = p.idioma || p.language || p.lang || p.lang_code || '';
+    return Object.assign({}, p, {
+      name: name,
       provider: p.provider || p.servidor || p.server || null,
-      servidor: p.servidor || p.server || p.provider || null,
-      url: p.url || p.link || p.embed || p.src || null,
-      stream_url: p.stream_url || p.play_url || p.hls || p.direct || p.url_direct || null,
+      server: p.server || p.servidor || p.provider || name,
+      servidor: p.servidor || p.server || p.provider || name,
+      url: url,
+      link: p.link || url,
+      embed: p.embed || null,
+      stream_url: stream,
+      play_url: p.play_url || null,
+      url_direct: p.url_direct || null,
       hls_resolve: p.hls_resolve || null,
-      language: p.language || p.lang || p.idioma || '',
-      idioma: p.idioma || p.language || p.lang || '',
+      tipo: p.tipo || p.type || '',
+      type: p.type || p.tipo || '',
+      language: language,
+      idioma: language,
+      lang: p.lang || language,
+      lang_code: p.lang_code || '',
       noAds: !!(p.noAds || p.no_ads)
-    };
+    });
   }).filter(function (p) {
-    return p && (p.stream_url || p.hls_resolve || p.url);
+    return p && (p.url || p.link || p.embed || p.stream_url || p.play_url || p.url_direct || p.hls_resolve);
   });
 }
 
@@ -79,44 +98,19 @@ function mzBuildPath(opts) {
   return '/' + sid + '/pelicula/' + encodeURIComponent(slug);
 }
 
-
 async function mzPlayers(opts) {
   var slug = opts.slug;
   if (!slug) throw new Error('No se pudo determinar el título para buscar reproductores.');
-  var sid = String(opts.source_id || opts.sourceId || MZ_SOURCE || '11');
-  var pathsTry = [];
-
-  if (sid === '11' || sid === 'cuevana' || sid === 'mubiplex') {
-    pathsTry.push('/11/pelicula/' + encodeURIComponent(slug));
-    pathsTry.push('/11/pelicula/b/' + encodeURIComponent(slug));
-  } else {
-    pathsTry.push(mzBuildPath(opts));
+  var path = mzBuildPath(opts);
+  var r = await fetch(MZ_WORKER + path, { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw new Error('Worker: HTTP ' + r.status);
+  var data = await r.json();
+  if (data && data.success === false) {
+    throw new Error(data.error || data.message || 'No se encontraron reproductores.');
   }
-
-  var lastErr = null;
-  for (var i = 0; i < pathsTry.length; i++) {
-    var path = pathsTry[i];
-    try {
-      var r = await fetch(MZ_WORKER + path, { headers: { Accept: 'application/json' } });
-      if (!r.ok) {
-        lastErr = new Error('Worker: HTTP ' + r.status + ' ' + path);
-        continue;
-      }
-      var data = await r.json();
-      if (data && data.success === false) {
-        lastErr = new Error(data.error || data.message || ('Sin datos ' + path));
-        continue;
-      }
-      var players = mzListFromWorker(data);
-      if (players.length) {
-        return { success: true, reproductores: players, path: path };
-      }
-      lastErr = new Error('Sin reproductores en ' + path);
-    } catch (e) {
-      lastErr = e;
-    }
-  }
-  throw lastErr || new Error('No hay reproductores para este título.');
+  var players = mzListFromWorker(data);
+  if (!players.length) throw new Error('No hay reproductores para este título.');
+  return { success: true, reproductores: players, path: path };
 }
 
 /** Detalle worker (temporadas separadas en animeav1) */
