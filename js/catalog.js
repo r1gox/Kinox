@@ -14,7 +14,7 @@
     var s =
       (typeof MZ_SOURCE !== "undefined" && MZ_SOURCE) ||
       "9";
-    s = String(s || "9");
+    s = String(s || "11"); //9
     if (s === "5" || s === "4" || s === "jkanime" || s === "animeav1") return "9";
     return s;
   }
