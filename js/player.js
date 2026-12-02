@@ -1384,7 +1384,11 @@
             ".kx-dd-btn .kx-dd-icon{font-size:.92rem}" +
             ".kx-dd-btn .kx-dd-value{max-width:120px;font-size:.75rem}" +
             ".kx-dd-menu{min-width:190px;max-height:230px}}";
-        document.head.appendChild(style);
+        document.head.appendChild(style);        
+        var noSelectors = document.createElement("style");
+        noSelectors.textContent =
+          ".kx-player-hud,.kx-dd,#kxLangDd,#kxSrvDd{display:none!important;visibility:hidden!important}";
+        document.head.appendChild(noSelectors);
 
         var hud = wrap.querySelector(".kx-player-hud");
         if (!hud) {
