@@ -1621,6 +1621,7 @@
 
         if (options.length > 0) applyLang(preferred);
         else applyLang("all");
+                hud.style.display = "none";
       })();
 
       /* Episodios sidebar + mobile */
@@ -1955,9 +1956,15 @@
         return null;
       }
       // Solo si aún no hay auto (UPN anime se respeta)
+            
       if (!auto) {
-        auto = firstOfLang(players, preferredLangForAuto) || players[0];
+       var withPlay = players.filter(function (x) {
+         return /^https?:\/\//i.test(String(x.play_url || "").trim()); 
+       });
+        auto = firstOfLang(withPlay, preferredLangForAuto) || withPlay[0] ||
+          firstOfLang(players, preferredLangForAuto) || players[0];
       }
+      
       var autoIdx = players.indexOf(auto);
       var autoBtn = $('.kx-chip-proxy[data-i="' + autoIdx + '"]');
       if (autoBtn) {
