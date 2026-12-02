@@ -124,7 +124,8 @@ async function resolveWorkerHit(title, type, preferAnime, opts) {
 
     var sid = String(hit.source_id || hit.source || '');
     if (!isTv) {
-      if (sid === '9' || sid === 'pelisplushd_bz') sc += 6;
+      if (sid === '11' || sid === 'cuevana') sc += 8;
+      if (sid === '9' || sid === 'pelisplushd_bz') sc += 4;
       if (sid === '3' || sid === 'pelisplushd') sc += 4;
       if (sid === '2' || sid === 'hackstore') sc += 2;
     }
