@@ -1749,7 +1749,7 @@
         box.innerHTML =
           '<iframe class="mz-iframe kx-iframe" src="' +
           esc(url) +
-          '" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="no-referrer"></iframe>';
+          '" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="origin"></iframe>';
       }
 
       function playerError(message) {
@@ -1787,11 +1787,40 @@
           return;
         }
 
-        // Resolver propio de Kinox: intenta extraer streams de proveedores
-        // compatibles antes de recurrir al iframe. No intenta superar desafíos
-        // anti-bot; si el proveedor exige una verificación, se conserva el embed.
-        var resolverUrl = endpoint || String(mediaUrl || "");
-        if (/https?:\/\//i.test(resolverUrl) && /(^|\.)((embed69\.org)|(uqload\.[a-z]{2,})|(uqlink\.[a-z]{2,}))(\/|:|$)/i.test(resolverUrl)) {
+        // Primero usar el endpoint stream_url/hls_resolve que ya entrega
+        // MovieZone Worker para Streamwish, Vidhide y Voe. Su respuesta rica
+        // usa play_url/proxy_url/url/master (no el objeto "streams" de /api/resolve).
+        // Si falla, se conserva y abre el embed original.
+        var providerResolver = String(p.stream_url || p.hls_resolve || "").trim();
+        if (/^https?:\/\//i.test(providerResolver) && providerResolver !== endpoint && /\/(?:wish|vidhide|voe|goodstream|streamtape|yourupload|mp4upload|ryderjet|uqload)?\/?streamurl(?:\?|$)/i.test(providerResolver)) {
+          try {
+            var providerResponse = await fetch(providerResolver, {
+              headers: { Accept: "application/json" },
+              cache: "no-store"
+            });
+            var providerData = await providerResponse.json();
+            var providerStream = null;
+            if (providerResponse.ok && providerData && providerData.success !== false) {
+              providerStream = providerData.play_url || providerData.proxy_url || providerData.url || providerData.master || null;
+              if (!providerStream && Array.isArray(providerData.qualities) && providerData.qualities.length) {
+                providerStream = providerData.qualities[0].proxy_url || providerData.qualities[0].url || null;
+              }
+            }
+            if (providerStream && /^https?:\/\//i.test(providerStream)) {
+              var providerType = String(providerData.type || "").toLowerCase();
+              var providerMode = /hls|mpegurl|m3u8/.test(providerType) || /\.m3u8(?:[?#]|$)/i.test(providerStream) || /\/proxy\?/i.test(providerStream) ? "hls" : "mp4";
+              renderMedia(providerStream, providerMode);
+              return;
+            }
+            console.warn("[Kinox resolver] El Worker no devolvió un stream utilizable; se abrirá el embed original.", providerData && providerData.error);
+          } catch (providerError) {
+            console.warn("[Kinox resolver] Falló el endpoint del proveedor; se abrirá el embed original.", providerError);
+          }
+        }
+
+        // Resolver local para enlaces Embed69/UQLink compatibles.
+        var resolverUrl = String(p.source_embed || endpoint || mediaUrl || "");
+        if (/^https?:\/\//i.test(resolverUrl) && /(^|\.)((embed69\.org)|(uqload\.[a-z]{2,})|(uqlink\.[a-z]{2,}))(\/|:|$)/i.test(resolverUrl)) {
           try {
             var resolvedResponse = await fetch("/api/resolve?url=" + encodeURIComponent(resolverUrl), {
               headers: { Accept: "application/json" },
@@ -1801,9 +1830,7 @@
             if (resolvedResponse.ok && resolvedData && resolvedData.ok && resolvedData.streams) {
               var streamKeys = ["hls4", "hls3", "hls2", "hls1"];
               var resolvedStream = null;
-              for (var rk = 0; rk < streamKeys.length && !resolvedStream; rk++) {
-                resolvedStream = resolvedData.streams[streamKeys[rk]] || null;
-              }
+              for (var rk = 0; rk < streamKeys.length && !resolvedStream; rk++) resolvedStream = resolvedData.streams[streamKeys[rk]] || null;
               if (!resolvedStream) {
                 var allStreams = Object.keys(resolvedData.streams);
                 resolvedStream = allStreams.length ? resolvedData.streams[allStreams[0]] : null;
@@ -1812,9 +1839,6 @@
                 renderMedia(resolvedStream, /\.m3u8(?:[?#]|$)/i.test(resolvedStream) ? "hls" : "mp4");
                 return;
               }
-            }
-            if (resolvedData && resolvedData.blocked) {
-              console.warn("[Kinox resolver] El proveedor exige una verificación anti-bot; se abrirá el embed.");
             }
           } catch (resolveError) {
             console.warn("[Kinox resolver] No se pudo extraer el stream; se intentará el embed.", resolveError);
