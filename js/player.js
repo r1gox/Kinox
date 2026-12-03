@@ -1758,7 +1758,7 @@
           '</span></div>';
       }
 
-      function play(p, btn) {
+      async function play(p, btn) {
         $all(".kx-chip-proxy").forEach(function (x) { x.classList.remove("active"); });
         if (btn) btn.classList.add("active");
         savePref(p, "iframe");
@@ -1785,6 +1785,40 @@
         if (isPlexx && endpoint) {
           renderIframe(endpoint);
           return;
+        }
+
+        // Resolver propio de Kinox: intenta extraer streams de proveedores
+        // compatibles antes de recurrir al iframe. No intenta superar desafíos
+        // anti-bot; si el proveedor exige una verificación, se conserva el embed.
+        var resolverUrl = endpoint || String(mediaUrl || "");
+        if (/https?:\/\//i.test(resolverUrl) && /(^|\.)((embed69\.org)|(uqload\.[a-z]{2,})|(uqlink\.[a-z]{2,}))(\/|:|$)/i.test(resolverUrl)) {
+          try {
+            var resolvedResponse = await fetch("/api/resolve?url=" + encodeURIComponent(resolverUrl), {
+              headers: { Accept: "application/json" },
+              cache: "no-store"
+            });
+            var resolvedData = await resolvedResponse.json();
+            if (resolvedResponse.ok && resolvedData && resolvedData.ok && resolvedData.streams) {
+              var streamKeys = ["hls4", "hls3", "hls2", "hls1"];
+              var resolvedStream = null;
+              for (var rk = 0; rk < streamKeys.length && !resolvedStream; rk++) {
+                resolvedStream = resolvedData.streams[streamKeys[rk]] || null;
+              }
+              if (!resolvedStream) {
+                var allStreams = Object.keys(resolvedData.streams);
+                resolvedStream = allStreams.length ? resolvedData.streams[allStreams[0]] : null;
+              }
+              if (resolvedStream && /^https?:\/\//i.test(resolvedStream)) {
+                renderMedia(resolvedStream, /\.m3u8(?:[?#]|$)/i.test(resolvedStream) ? "hls" : "mp4");
+                return;
+              }
+            }
+            if (resolvedData && resolvedData.blocked) {
+              console.warn("[Kinox resolver] El proveedor exige una verificación anti-bot; se abrirá el embed.");
+            }
+          } catch (resolveError) {
+            console.warn("[Kinox resolver] No se pudo extraer el stream; se intentará el embed.", resolveError);
+          }
         }
 
         if (/^(iframe|embed|player)$/i.test(mediaType) || (!/^(mp4|hls|m3u8|mpegurl)$/i.test(mediaType) && !mediaUrl)) {
